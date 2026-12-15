@@ -1,4 +1,6 @@
 from collections import namedtuple
+
+import numpy as np
 import pandas as pd
 import nest
 
@@ -91,6 +93,25 @@ class GidPool(object):
 
     def get_nestids(self, name, node_ids):
         nestids_table = self._nestid_lu[name]
+        # Only accelerate integer batches. Pandas owns label slices, boolean
+        # masks, duplicate labels, dtype coercion and missing-key diagnostics.
+        index = nestids_table.index
+        if (type(node_ids) is np.ndarray and node_ids.ndim == 1 and
+                node_ids.dtype.kind in 'iu' and node_ids.dtype == index.dtype and
+                len(index)):
+            if (index.is_monotonic_increasing and index.is_unique and
+                    int(index[-1]) - int(index[0]) == len(index) - 1):
+                # Consecutive SONATA IDs may start above zero. Check bounds
+                # before subtraction and widen narrow signed types first.
+                if not node_ids.size or index[0] <= node_ids.min() <= node_ids.max() <= index[-1]:
+                    ids = node_ids.astype(np.int64) if node_ids.dtype.itemsize < 8 else node_ids
+                    offsets = ids - index[0]
+                    return nestids_table['nest_ids'].values[offsets]
+            elif index.is_unique:
+                positions = index.get_indexer(node_ids)
+                if (positions >= 0).all():
+                    return nestids_table['nest_ids'].values[positions]
+
         return nestids_table.loc[node_ids]['nest_ids'].values
 
     def get_gids(self, name, node_ids):

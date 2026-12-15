@@ -62,7 +62,7 @@ def set_spikes_nest3(node_id, nest_obj, spike_trains, t_offset=0.):
         io.log_exception('spike train {} contains negative/zero time, unable to run virtual cell in NEST'.format(st))
     st.sort()
     st += t_offset
-    nest.SetStatus(nest_obj, {'spike_times': st})
+    nest_obj.set({'spike_times': st})
 
 
 if nest_version[0] >= 3:
